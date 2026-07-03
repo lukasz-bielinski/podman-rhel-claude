@@ -1,0 +1,50 @@
+# Auth model — see README. Default = OAuth token passthrough (require_oauth=true in
+# config.toml): the server validates the caller's bearer token and acts AS the caller, so
+# cluster reads use the caller's own RBAC (no standing privileged identity on the Route).
+#
+# For token validation the pod SA needs TokenReview/SubjectAccessReview — granted by the
+# built-in system:auth-delegator ClusterRole.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: mcp-viewer-auth-delegator
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: system:auth-delegator
+subjects:
+  - kind: ServiceAccount
+    name: mcp-viewer
+    namespace: openshift-mcp-server
+---
+# The `metrics` toolset queries the in-cluster Thanos Querier — that needs
+# cluster-monitoring-view. (Caller identity under OAuth passthrough; bind it to the read-only
+# SA so reader tokens can pull ceph_*/ODF metrics and alerts.)
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: mcp-viewer-monitoring
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: cluster-monitoring-view
+subjects:
+  - kind: ServiceAccount
+    name: mcp-viewer
+    namespace: openshift-mcp-server
+---
+# FALLBACK (Mode B): if you turn require_oauth OFF, the server uses THIS SA's identity for
+# all cluster reads, so bind it to read-only `view`. Then anyone reaching the Route gets
+# cluster-read — restrict the Route. Leave commented while running OAuth passthrough.
+# apiVersion: rbac.authorization.k8s.io/v1
+# kind: ClusterRoleBinding
+# metadata:
+#   name: mcp-viewer-readonly
+# roleRef:
+#   apiGroup: rbac.authorization.k8s.io
+#   kind: ClusterRole
+#   name: view
+# subjects:
+#   - kind: ServiceAccount
+#     name: mcp-viewer
+#     namespace: openshift-mcp-server

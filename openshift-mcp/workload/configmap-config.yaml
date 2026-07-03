@@ -1,0 +1,44 @@
+# Server config, mounted read-only into the pod at /etc/mcp-config/config.toml
+# (referenced by the MCPServer's config.arguments: --config ...).
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: openshift-mcp-config
+  namespace: openshift-mcp-server
+data:
+  config.toml: |
+    # Read-only daily-admin profile.
+    read_only = true
+
+    # OAuth token passthrough — the server acts as the caller (per-user RBAC), so an
+    # exposed Route is not an open cluster-read hole. Claude connects with a bearer token
+    # (oc whoami -t). Set false for SA-identity mode (see rbac.yaml Mode B).
+    require_oauth = true
+
+    # Toolsets exposed to the LLM (core+config default). SRE/dev workbench:
+    #   core    Pods, generic resources (incl. ODF StorageCluster/CephCluster), events
+    #   metrics PromQL via Thanos + Alertmanager (ceph_* metrics, ODF alerts) — needs the SA
+    #           to have cluster-monitoring-view (see rbac.yaml / create-reader-token.sh)
+    #   helm    Helm releases    tekton  OpenShift Pipelines    ossm  OpenShift Service Mesh
+    toolsets = ["core", "config", "metrics", "helm", "tekton", "ossm"]
+
+    # Defense-in-depth: never surface secret material or the permission graph.
+    [[denied_resources]]
+    group = ""
+    version = "v1"
+    kind = "Secret"
+
+    [[denied_resources]]
+    group = "rbac.authorization.k8s.io"
+    version = "v1"
+    kind = "ClusterRole"
+
+    [[denied_resources]]
+    group = "rbac.authorization.k8s.io"
+    version = "v1"
+    kind = "ClusterRoleBinding"
+
+    [[denied_resources]]
+    group = "oauth.openshift.io"
+    version = "v1"
+    kind = "OAuthAccessToken"

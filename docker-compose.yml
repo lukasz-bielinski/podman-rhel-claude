@@ -1,0 +1,86 @@
+# podman variant.
+# Preferred build is `make build` (podman). Compose kept for parity /
+# `podman compose run --rm claude-code`.
+#
+# Run: podman compose run --rm claude-code
+# Rebuild the image at start: add --build:
+#   podman compose run --build --rm claude-code
+# Full rebuild from scratch: make build-no-cache  (or podman compose build --no-cache)
+# Other command: podman compose run --rm claude-code claude
+#
+# PODMAN NOTES (this file works under `podman compose`, with two host caveats):
+#   1. SELinux (RHEL/Fedora host, enforcing): bind mounts need a relabel suffix or the
+#      container gets EACCES. The `:z` suffixes below handle that (shared label). If
+#      SELinux is permissive/disabled they are harmless. NOTE: `:z` on `.:/workspace`
+#      relabels the whole workspace tree — drop that one suffix if undesirable.
+#   2. Rootless podman: the in-container user `claude` (uid 1000) must map to your host
+#      uid to write the bind-mounted ./.claude* dirs — hence `userns_mode: keep-id`
+#      below. Under rootful podman keep-id is a no-op; remove it if you run as root.
+#      keep-id needs subuid/subgid ranges for your user (/etc/subuid, /etc/subgid) —
+#      set automatically on most distros (65536). Check: grep $USER /etc/subuid. If empty:
+#        sudo usermod --add-subuids 100000-165535 --add-subgids 100000-165535 $USER
+#      (one-time; the only step that needs root).
+services:
+  claude-code:
+    build:
+      context: .
+      args:
+        BASE_IMAGE: ${BASE_IMAGE:-registry.access.redhat.com/ubi9/ubi:latest}
+        UID: ${UID:-1000}
+        GID: ${GID:-1000}
+    userns_mode: "keep-id"   # rootless podman: map container uid 1000 -> host user
+    image: claude-code:latest
+    working_dir: /workspace
+    # All Claude Code data is kept locally next to docker-compose.yml (no named volumes).
+    volumes:
+      - .:/workspace:z
+      - ./.claude:/home/claude/.claude:z                            # config, skills, memory
+      - ./.claude.json:/home/claude/.claude.json:z                  # OAuth/API key/trust/onboarding
+      # - ./.gitconfig:/home/claude/.gitconfig:ro,z                 # uncomment to use the project's gitconfig
+      - ./.claude/npm-global:/home/claude/.npm-global:z # global npm packages
+      - ./.claude/local:/home/claude/.local:z           # local binaries (e.g. claude install)
+      - ./.claude/zsh-history:/home/claude/.zsh-history-dir:z
+      - ./.claude-mem:/home/claude/.claude-mem:z        # claude-mem: SQLite db, settings, logs
+      # Read-only OpenShift MCP bearer token, mounted as a file (preferred over env).
+      # Create ./secrets/ocp-mcp-token first (see openshift-mcp/README.md), then uncomment:
+      # - ./secrets/ocp-mcp-token:/run/secrets/ocp-mcp-token:ro,z
+      # OCP ingress/API internal CA (if not publicly trusted). Mount it and point
+      # NODE_EXTRA_CA_CERTS at it so Claude's TLS to the MCP Route succeeds:
+      # - ./secrets/ocp-ca.crt:/run/secrets/ocp-ca.crt:ro,z
+    environment:
+      TERM: xterm-256color   # terminfo with italic/dim + 256-color fallback (kitty sends xterm-kitty, absent in the container)
+      COLORTERM: truecolor
+      HISTFILE: /home/claude/.zsh-history-dir/.zsh_history
+      CLAUDE_MEM_DATA_DIR: /home/claude/.claude-mem
+      CLAUDE_MEM_WORKER_HOST: 0.0.0.0      # bind on all interfaces so the UI is reachable from the host
+      CLAUDE_MEM_WORKER_PORT: "37777"      # fixed (default = 37700 + uid%100, depends on UID)
+      # --- Split proxy: internet via proxy, OCP direct -------------------------------------
+      # RUNTIME proxy (Claude reaching api.anthropic.com etc. on a VM that needs a proxy for
+      # internet). The image cleared the BUILD-time proxy, so set the runtime one here.
+      HTTPS_PROXY: ${HTTPS_PROXY:-}
+      HTTP_PROXY:  ${HTTP_PROXY:-}
+      https_proxy: ${HTTPS_PROXY:-}
+      http_proxy:  ${HTTP_PROXY:-}
+      # OCP must BYPASS the proxy — the API server + the MCP Route live on the internal
+      # network, unreachable through an internet proxy. Broadest clean option: the internal
+      # DNS suffix (covers api + *.apps + everything under it) PLUS the LAN CIDRs. Note: CIDR
+      # only matches IP-addressed traffic; hostname connections (Route/API FQDN) match by the
+      # DNS suffix — so keep the suffix even if you add CIDRs. Never `*` (kills Anthropic).
+      NO_PROXY: ${NO_PROXY:-localhost,127.0.0.1,.corp.net,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16}
+      no_proxy: ${NO_PROXY:-localhost,127.0.0.1,.corp.net,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16}
+      # If the OCP ingress/API uses an internal CA, trust it or TLS to the Route/API fails.
+      NODE_EXTRA_CA_CERTS: ${NODE_EXTRA_CA_CERTS:-}
+      # OpenShift MCP server (deployed via openshift-mcp/). Point at its Route + /mcp path.
+      # Override per-host with a .env file next to this compose file, or shell env.
+      OPENSHIFT_MCP_URL: ${OPENSHIFT_MCP_URL:-https://ocp-mcp.ocp-mcp.apps.corp.net/mcp}
+      # Bearer token. PREFERRED: mount it as a file (see the volume below) and read via this
+      # path — keeps the secret out of the process env / `podman inspect`. Use a read-only
+      # ServiceAccount token, NOT `oc whoami -t` (that carries your admin rights).
+      OPENSHIFT_MCP_TOKEN_FILE: ${OPENSHIFT_MCP_TOKEN_FILE:-/run/secrets/ocp-mcp-token}
+      # Fallback (less safe): pass the token inline via env instead of a file.
+      OPENSHIFT_MCP_TOKEN: ${OPENSHIFT_MCP_TOKEN:-}
+    ports:
+      - "37777:37777"                       # claude-mem Web Viewer UI: http://localhost:37777
+    stdin_open: true
+    tty: true
+    command: zsh

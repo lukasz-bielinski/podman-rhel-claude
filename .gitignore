@@ -1,0 +1,11 @@
+# Local build config — may reference a secrets path; commit build.env.example instead.
+build.env
+
+# Compose runtime overrides — may hold OPENSHIFT_MCP_TOKEN (a bearer token).
+.env
+
+# Mounted secrets (e.g. the OpenShift MCP bearer token).
+secrets/
+
+# Entitled Red Hat ODF CLI tarball, dropped in for the Dockerfile to bake (keep off GitHub).
+odf-cli-*.tar.gz

@@ -1,0 +1,57 @@
+# MCPServer — managed by mcp-lifecycle-operator (mcp.x-k8s.io/v1alpha1).
+# The operator renders a Deployment + Service (named "openshift-mcp-server") from this CR.
+# Renovate keeps source.containerImage.ref current (see renovate.json5).
+apiVersion: mcp.x-k8s.io/v1alpha1
+kind: MCPServer
+metadata:
+  name: openshift-mcp-server
+  namespace: openshift-mcp-server
+spec:
+  source:
+    type: ContainerImage
+    containerImage:
+      # RH-supported Tech Preview image (entitlement via cluster pull secret).
+      ref: registry.redhat.io/openshift-mcp-tech-preview/openshift-mcp-server-rhel9:0.3
+
+  config:
+    port: 8080
+    path: /mcp
+    arguments:
+      - --config
+      - /etc/mcp-config/config.toml
+    storage:
+      # Read-only config.toml from the ConfigMap.
+      - path: /etc/mcp-config
+        permissions: ReadOnly
+        source:
+          type: ConfigMap
+          configMap:
+            name: openshift-mcp-config
+      # Writable scratch (pairs with readOnlyRootFilesystem below).
+      - path: /tmp
+        permissions: ReadWrite
+        source:
+          type: EmptyDir
+          emptyDir: {}
+
+  mcp:
+    stateless: true
+
+  runtime:
+    replicas: 1
+    security:
+      serviceAccountName: mcp-viewer
+      podSecurityContext:
+        runAsNonRoot: true
+      securityContext:
+        allowPrivilegeEscalation: false
+        readOnlyRootFilesystem: true
+        capabilities:
+          drop: ["ALL"]
+    resources:
+      requests:
+        cpu: 100m
+        memory: 128Mi
+      limits:
+        cpu: 500m
+        memory: 256Mi

@@ -1,0 +1,33 @@
+{
+  "permissions": {
+    "deny": [
+      "Read(~/.ssh/**)",
+      "Read(~/.gnupg/**)",
+      "Read(~/.aws/**)",
+      "Read(~/.azure/**)",
+      "Read(~/.kube/**)",
+      "Read(/run/secrets/**)",
+      "Read(~/.git-credentials)",
+      "Read(~/.config/gh/**)",
+      "Read(~/.npmrc)",
+      "Edit(~/.bashrc)",
+      "Edit(~/.zshrc)",
+      "Edit(~/.profile)"
+    ],
+    "ask": [
+      "Bash(rm -rf:*)",
+      "Bash(oc delete:*)",
+      "Bash(oc adm:*)",
+      "Bash(kubectl delete:*)",
+      "Bash(helm uninstall:*)",
+      "Bash(helm delete:*)",
+      "Bash(argocd app delete:*)",
+      "Bash(kubectl-rook_ceph:*)",
+      "Bash(kubectl rook-ceph:*)",
+      "Bash(odf set:*)",
+      "Bash(odf purge:*)",
+      "Bash(odf operator:*)"
+    ]
+  },
+  "enableAllProjectMcpServers": false
+}

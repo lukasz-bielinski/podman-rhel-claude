@@ -1,0 +1,17 @@
+# The operator creates a ClusterIP Service named after the MCPServer; we expose it with an
+# edge-terminated Route. Clients/Claude hit https://<host>/mcp.
+apiVersion: route.openshift.io/v1
+kind: Route
+metadata:
+  name: openshift-mcp-server
+  namespace: openshift-mcp-server
+spec:
+  to:
+    kind: Service
+    name: openshift-mcp-server
+  port:
+    # Service port. If the operator names the port, switch to `targetPort: http`.
+    targetPort: 8080
+  tls:
+    termination: edge
+    insecureEdgeTerminationPolicy: Redirect

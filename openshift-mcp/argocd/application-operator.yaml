@@ -1,0 +1,27 @@
+# Argo CD Application — installs the mcp-lifecycle-operator (vendored install.yaml).
+# sync-wave 0: must land before the MCPServer (its CRD ships here).
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: mcp-lifecycle-operator
+  namespace: openshift-gitops          # "argocd" for upstream Argo CD
+  annotations:
+    argocd.argoproj.io/sync-wave: "0"
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: default
+  source:
+    repoURL: <your-gitops-repo-url>     # the repo holding podman-rhel-claude/
+    targetRevision: main
+    path: podman-rhel-claude/openshift-mcp/operator
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: mcp-lifecycle-operator-system
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
+      - ServerSideApply=true            # large CRD — avoid last-applied annotation limit

@@ -1,0 +1,27 @@
+# Argo CD Application — the MCPServer workload (SA, RBAC, ConfigMap, MCPServer CR, Route).
+# sync-wave 1: applies after the operator/CRD from application-operator.yaml.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: openshift-mcp-server
+  namespace: openshift-gitops          # "argocd" for upstream Argo CD
+  annotations:
+    argocd.argoproj.io/sync-wave: "1"
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: default
+  source:
+    repoURL: <your-gitops-repo-url>
+    targetRevision: main
+    path: podman-rhel-claude/openshift-mcp/workload
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: openshift-mcp-server
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
+      - ServerSideApply=true

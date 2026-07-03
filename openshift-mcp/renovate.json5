@@ -1,0 +1,33 @@
+{
+  $schema: 'https://docs.renovatebot.com/renovate-schema.json',
+
+  // Auto-bump the MCPServer image tag (a CRD field, so a custom regex manager — Argo CD
+  // Image Updater can't patch CRD fields). Renovate opens a PR; Argo auto-syncs on merge.
+  customManagers: [
+    {
+      customType: 'regex',
+      managerFilePatterns: ['/openshift-mcp/workload/mcpserver\\.yaml$/'],
+      matchStrings: [
+        'ref:\\s*(?<depName>registry\\.redhat\\.io/[^:\\s]+):(?<currentValue>[^\\s]+)',
+      ],
+      datasourceTemplate: 'docker',
+    },
+  ],
+
+  packageRules: [
+    {
+      // The image is Tech Preview — review the PR, don't auto-merge blindly.
+      matchDatasources: ['docker'],
+      matchPackageNames: [
+        'registry.redhat.io/openshift-mcp-tech-preview/openshift-mcp-server-rhel9',
+      ],
+      automerge: false,
+    },
+  ],
+
+  // NOTE: the operator itself is the vendored operator/install.yaml. Renovate bumps only the
+  // controller image inside it, NOT the bundled CRD/RBAC. For a full operator upgrade,
+  // re-vendor: curl -fsSL -o operator/install.yaml \
+  //   https://github.com/kubernetes-sigs/mcp-lifecycle-operator/releases/download/<vX.Y.Z>/install.yaml
+  // (or use Red Hat Mintmaker in-cluster). Argo then syncs it.
+}
